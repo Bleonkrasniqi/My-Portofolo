@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Weather App - Bleon Krasniqi</title>
+
+<!-- Leaflet CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+:root{
+  --glass-bg: rgba(255,255,255,0.15);
+  --glass-dark: rgba(0,0,0,0.30);
+  --shadow: 0 12px 40px rgba(0,0,0,0.3);
+}
+body{
+  margin:0; font-family: 'Poppins', sans-serif; color:#fff;
+  min-height:100vh; display:flex; flex-direction:column; align-items:center;
+  background: linear-gradient(135deg,#4facfe 0%,#00f2fe 100%);
+  transition:background .5s ease;
+}
+body.dark{ background: linear-gradient(135deg,#1f1f1f 0%,#3a3a3a 100%)}
+
+/* Hyrja / Logo Animuar */
+#introLogo{
+  position:fixed;
+  top:0; left:0; width:100%; height:100%;
+  background: linear-gradient(135deg,#4facfe,#00f2fe);
+  display:flex; flex-direction:column; justify-content:center; align-items:center;
+  z-index:9999;
+  transition:opacity 1s ease;
+}
+#emoji{
+  font-size:80px;
+  animation: float 2s infinite alternate;
+  text-shadow:0 0 10px rgba(255,255,255,0.7);
+}
+@keyframes float{
+  0%{transform:translateY(0);} 100%{transform:translateY(-20px);}
+}
+#logoText{
+  margin-top:20px;
+  font-size:36px; color:white;
+  font-family:'Poppins',sans-serif;
+  opacity:0.9;
+  text-shadow: 0 0 15px rgba(255,255,255,0.6);
+}
+
+/* Container */
+.app{ width:clamp(320px, 92vw, 960px); padding:28px 18px 120px; display:none; transition:opacity .5s; }
+
+/* Header */
+.header{ display:flex; align-items:center; gap:12px; margin-bottom:18px;}
+.header h1{ margin:0; font-size:28px; display:flex; align-items:center; gap:10px; }
+
+/* Actions */
+.actions.glass{
+  display:flex; gap:10px; padding:14px; align-items:center; border-radius:22px;
+}
+.glass{ background:var(--glass-bg); backdrop-filter: blur(16px); box-shadow:var(--shadow); border-radius:20px; }
+body.dark .glass{ background:var(--glass-dark); }
+.input{ flex:1; padding:12px; border-radius:12px; border:none; outline:none; font-size:16px; }
+.btn{ border:none; padding:12px 18px; border-radius:14px; cursor:pointer; color:#fff; background:linear-gradient(45deg,#ff6ec7,#7873f5);}
+.toggle{ padding:8px 14px; border-radius:999px; background:rgba(255,255,255,.25); color:#fff; border:none; cursor:pointer; }
+
+/* Card */
+.card{ margin-top:16px; padding:18px; display:grid; gap:14px; opacity:0; transition:opacity .8s; }
+.city-name{ font-size:24px; margin:0; }
+#map{ width:100%; height:250px; border-radius:16px; }
+
+/* Metrics */
+.metrics{ display:grid; grid-template-columns: repeat(auto-fit, minmax(140px,1fr)); gap:12px; }
+.tile{ padding:14px; border-radius:16px; background:rgba(255,255,255,.2); text-align:center;}
+.metric-title{ font-size:12px; opacity:.9; margin:0 0 4px }
+.metric-value{ font-size:18px; font-weight:700; margin:0 }
+
+/* Forecast */
+.forecast{ display:grid; grid-template-columns: repeat(auto-fit, minmax(120px,1fr)); gap:12px; margin-top:8px;}
+.day{ padding:12px; border-radius:14px; background:rgba(255,255,255,.2); text-align:center; transition:transform .3s; }
+.day:hover{ transform:translateY(-5px); }
+.day img{ width:50px; }
+
+/* Footer */
+footer.footer{
+  position:fixed; bottom:6px; left:50%; transform:translateX(-50%);
+  text-align:center; padding:6px 12px; border-radius:14px;
+}
+footer.footer img{ width:64px; display:block; margin:0 auto 4px; transition:transform .3s;}
+footer.footer img:hover{ transform:scale(1.1);}
+footer.footer p{ margin:1px 0; font-size:11px; }
+
+</style>
+</head>
+<body>
+
+<!-- Hyrja / Logo -->
+<div id="introLogo">
+  <div id="emoji">🌤️</div>
+  <div id="logoText">Weather App</div>
+</div>
+
+<!-- App Kryesor -->
+<div class="app">
+  <div class="header">
+    <span>🌤️</span><h1>Weather App</h1>
+  </div>
+
+  <div class="actions glass">
+    <input id="cityInput" class="input" placeholder="Shkruaj qytetin..."/>
+    <button id="btnSearch" class="btn">Kërko</button>
+    <button id="btnMode" class="toggle">🌙</button>
+  </div>
+
+  <section id="card" class="card glass">
+    <h2 id="cityName" class="city-name"></h2>
+    <div id="meta"></div>
+    <div id="map"></div>
+
+    <div class="metrics">
+      <div class="tile"><p class="metric-title">Gjendja</p><p id="mDesc" class="metric-value">-</p></div>
+      <div class="tile"><p class="metric-title">Temperatura</p><p id="mTemp" class="metric-value">-</p></div>
+      <div class="tile"><p class="metric-title">Lagështia</p><p id="mHum" class="metric-value">-</p></div>
+      <div class="tile"><p class="metric-title">Era</p><p id="mWind" class="metric-value">-</p></div>
+    </div>
+
+    <h3>📅 7 Ditët</h3>
+    <div id="forecast" class="forecast"></div>
+  </section>
+</div>
+
+<footer class="footer glass">
+  <img src="https://i.ibb.co/F4Mxj5BS/republika-e-kosoves-140522.png" alt="Kosova">
+  <p>Te gjitha te drejtat janë të monitoruara nga Ministria e Ambientit dhe Transportit</p>
+  <p>© Bleon Krasniqi</p>
+</footer>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const API_KEY = "1fdeb141e25d5ae93dad3984f144ab1f";
+const el=(id)=>document.getElementById(id);
+let map, marker;
+
+// Map
+function ensureMap(){
+  if(map) return;
+  map=L.map('map'); 
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OSM'}).addTo(map);
+}
+
+// Current weather
+async function getCurrentByCity(city){
+  const url=`https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${API_KEY}&units=metric&lang=sq`;
+  const r=await fetch(url);
+  if(!r.ok) throw new Error("Qyteti nuk u gjet");
+  return await r.json();
+}
+
+// Forecast 7 ditor
+async function getForecast(lat,lon){
+  try{
+    const url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto`;
+    const r=await fetch(url);
+    const d=await r.json();
+    if(!d.daily) return [];
+
+    return d.daily.time.map((t,i)=>{
+      const code=d.daily.weathercode[i] ?? 3;
+      let icon="03d", desc="Vranësira";
+      if(code===0){ icon="01d"; desc="Diell"; }
+      else if([1,2,3].includes(code)){ icon="02d"; desc="Me re"; }
+      else if([61,63,65,80].includes(code)){ icon="10d"; desc="Shi"; }
+      else if([71,73,75].includes(code)){ icon="13d"; desc="Borë"; }
+
+      const dateObj = new Date(t);
+      const options = { weekday:'short', day:'numeric', month:'short'};
+      const dateStr = dateObj.toLocaleDateString('sq-AL', options);
+
+      return {
+        date: dateStr,
+        max: d.daily.temperature_2m_max[i] ?? 0,
+        min: d.daily.temperature_2m_min[i] ?? 0,
+        icon,
+        desc
+      };
+    }).slice(0,7);
+  }catch(e){ console.error("Forecast error:",e); return []; }
+}
+
+// Render forecast
+function renderForecast(days){
+  const f = el('forecast'); f.innerHTML="";
+  if(days.length===0){ f.innerHTML="<p>Nuk u gjend forecast për këtë qytet.</p>"; return;}
+  days.forEach(d=>{
+    const div = document.createElement('div');
+    div.className = "day";
+    div.innerHTML = `
+      <div>${d.date}</div>
+      <img src="https://openweathermap.org/img/wn/${d.icon}.png"/>
+      <div>${Math.round(d.max)}° / ${Math.round(d.min)}°</div>
+      <div style="font-size:12px">${d.desc}</div>
+    `;
+    f.appendChild(div);
+  });
+}
+
+// Run weather
+async function run(city){
+  try{
+    const cur = await getCurrentByCity(city);
+    el('card').style.opacity = 0;
+    el('card').style.display='grid';
+    el('cityName').textContent=`${cur.name}, ${cur.sys.country}`;
+    el('meta').textContent=`Koord: ${cur.coord.lat.toFixed(2)}, ${cur.coord.lon.toFixed(2)}`;
+    el('mDesc').textContent=cur.weather[0].description;
+    el('mTemp').textContent=Math.round(cur.main.temp)+"°C";
+    el('mHum').textContent=cur.main.humidity+"%";
+    el('mWind').textContent=cur.wind.speed+" m/s";
+
+    ensureMap();
+    if(marker) map.removeLayer(marker);
+    marker=L.marker([cur.coord.lat,cur.coord.lon]).addTo(map).bindPopup(cur.name);
+    map.setView([cur.coord.lat,cur.coord.lon],7);
+
+    const days=await getForecast(cur.coord.lat, cur.coord.lon);
+    renderForecast(days);
+    setTimeout(()=>el('card').style.opacity=1,50);
+  }catch(e){
+    alert(e.message);
+  }
+}
+
+// Event listeners
+el('btnSearch').addEventListener('click',()=>{ const c=el('cityInput').value; if(c) run(c); });
+el('cityInput').addEventListener('keydown',(e)=>{ if(e.key==='Enter') el('btnSearch').click(); });
+el('btnMode').addEventListener('click',()=>{ document.body.classList.toggle('dark'); });
+
+// Intro animation
+window.addEventListener('load', ()=>{
+  setTimeout(()=>{
+    const intro=document.getElementById('introLogo');
+    intro.style.opacity=0;
+    setTimeout(()=>{
+      intro.style.display='none';
+      document.querySelector('.app').style.display='block';
+      document.querySelector('.app').style.opacity=1;
+    },1000);
+  },2500);
+});
+</script>
+
+</body>
+</html>
